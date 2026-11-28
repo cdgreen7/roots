@@ -9,6 +9,7 @@ export default function RootLayout() {
         <Stack.Screen name='login' />
         <Stack.Screen name='(tabs)' />
         <Stack.Screen name='add-device' options={{ presentation: 'modal', headerShown: true, title: 'Add device', headerTransparent: false }} />
+        <Stack.Screen name='settings/[plantId]' options={{ headerShown: true, title: 'Plant settings', headerBackTitle: 'Back', headerTransparent: false }} />
       </Stack>
     </PlantProvider>
   );

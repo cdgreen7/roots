@@ -16,7 +16,7 @@ export type ActuatorState = {
   uploaded_at: string;
 };
 
-// The board's automation rules. Temperatures are °C. null means the board hasn't reported that rule.
+// The board's automation rules. Temperatures are in Celsius. null means the board hasn't reported that rule.
 export type Rules = {
   water_pump_auto: boolean | null;
   grow_light_auto: boolean | null;
