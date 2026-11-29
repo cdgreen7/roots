@@ -72,3 +72,9 @@ export type SoilPoint = 'dry' | 'wet' | 'reset';
 export function calibrateSoil(plantId: string, point: SoilPoint) {
   return apiRequest('/calibrate_soil', { method: 'POST', body: { plant_id: plantId, point } });
 }
+
+
+// removePlant deletes the plant and its history, and frees its board so it can be added again.
+export function removePlant(plantId: string) {
+  return apiRequest(`/plants/${plantId}`, { method: 'DELETE' });
+}

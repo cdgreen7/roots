@@ -11,6 +11,7 @@ import FanRules from '../../components/settings/FanRules';
 import GrowLightRules from '../../components/settings/GrowLightRules';
 import AdvancedWatering from '../../components/settings/AdvancedWatering';
 import SoilCalibration from '../../components/settings/SoilCalibration';
+import RemovePlant from '../../components/settings/RemovePlant';
 
 
 /*
@@ -120,6 +121,7 @@ export default function PlantSettingsScreen() {
           )}
         </>
       )}
+      <RemovePlant plantId={plant.id} plantName={plant.name} />
     </ScrollView>
   );
 }
