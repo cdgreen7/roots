@@ -4,7 +4,12 @@ import { Stack, useLocalSearchParams } from 'expo-router';
 import { globalStyles } from '@/styles/global';
 import { ActuatorState, Rules, getActuators, getRules } from '../../api/control';
 import { usePlants } from '../context';
-
+import PumpFaultBanner from '../../components/settings/PumpFaultBanner';
+import ActuatorControls from '../../components/settings/ActuatorControls';
+import WateringRules from '../../components/settings/WateringRules';
+import FanRules from '../../components/settings/FanRules';
+import GrowLightRules from '../../components/settings/GrowLightRules';
+import AdvancedWatering from '../../components/settings/AdvancedWatering';
 /*
   PlantSettingsScreen shows a plant's actuators and automation rules, as its board last reported them.
   Changes are sent to the board, so they only work while it's online.
@@ -71,6 +76,10 @@ export default function PlantSettingsScreen() {
 
   const offline = !plant.online;
 
+  // Changes whenever the board reports different rules, so the rule forms start over with the new values.
+  // Each form adds its own prefix, because sibling keys must be unique.
+  const rulesKey = JSON.stringify(rules);
+
   return (
     <ScrollView
       style={[globalStyles.container, styles.container]}
@@ -92,11 +101,14 @@ export default function PlantSettingsScreen() {
         <ActivityIndicator style={styles.spinner} />
       ) : (
         <>
-          {/* PUMP FAULT */}
-          {/* CONTROLS */}
+          {actuators?.pump_fault && ( <PumpFaultBanner plantId={plant.id} disabled={offline} onReset={refreshSoon} /> )}
+          <ActuatorControls plantId={plant.id} state={actuators} disabled={offline} onChanged={refreshSoon} />
           {rules ? (
             <>
-              {/* RULES */}
+              <WateringRules key={`watering-${rulesKey}`} plantId={plant.id} rules={rules} disabled={offline} onSaved={setRules} />
+              <FanRules key={`fan-${rulesKey}`} plantId={plant.id} rules={rules} disabled={offline} onSaved={setRules} />
+              <GrowLightRules key={`light-${rulesKey}`} plantId={plant.id} rules={rules} disabled={offline} onSaved={setRules} />
+              <AdvancedWatering key={`advanced-${rulesKey}`} plantId={plant.id} rules={rules} disabled={offline} onSaved={setRules} />
             </>
           ) : (
             <Text style={styles.notice}>
