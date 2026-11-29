@@ -63,3 +63,12 @@ export async function updateRules(plantId: string, changes: Partial<Rules>): Pro
   });
   return data.rules;
 }
+
+
+export type SoilPoint = 'dry' | 'wet' | 'reset';
+
+// calibrateSoil tells the board to save its soil sensor's current reading as 0% ('dry') or 100% ('wet'),
+// or to go back to its default values ('reset').
+export function calibrateSoil(plantId: string, point: SoilPoint) {
+  return apiRequest('/calibrate_soil', { method: 'POST', body: { plant_id: plantId, point } });
+}
