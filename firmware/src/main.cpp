@@ -216,6 +216,25 @@ void connectWiFi() {
   wm.setConfigPortalTimeout(SETUP_PORTAL_TIMEOUT_S);
   wm.setTitle("Roots setup");
 
+  // Shown under the Wi-Fi fields, so the user can type it into the app's Add device screen.
+  String idHtml = "<p>Device ID: <b>" + deviceId + "</b><br>Enter this in the Roots app's Add device screen.</p>";
+  WiFiManagerParameter idText(idHtml.c_str());
+  wm.addParameter(&idText);
+
+  // Board type question. Checked = sensors + water pump, grow light and fan; unchecked = sensors only.
+  WiFiManagerParameter actuatorsBox("actuators", "This board has a water pump, grow light and fan", "T", 2,
+      boardSettings::hasActuators() ? "type=\"checkbox\" checked" : "type=\"checkbox\"", WFM_LABEL_AFTER);
+  wm.addParameter(&actuatorsBox);
+
+  // Runs when the setup page is saved. A different board type takes effect after a restart,
+  // because the actuators were already set up for the old one.
+  bool typeChanged = false;
+  wm.setSaveParamsCallback([&]() {
+    bool hasActuators = strcmp(actuatorsBox.getValue(), "T") == 0;  // an unchecked box sends nothing
+    typeChanged = hasActuators != boardSettings::hasActuators();
+    boardSettings::setHasActuators(hasActuators);
+  });
+
   Serial.println("Wi-Fi connecting (setup network opens if the saved network can't be reached)");
   if (wm.autoConnect(deviceId.c_str())) {
     Serial.printf("Wi-Fi OK, IP %s\n", WiFi.localIP().toString().c_str());
@@ -223,6 +242,12 @@ void connectWiFi() {
     Serial.println("Wi-Fi not connected; running offline and retrying in the background");
   }
   WiFi.setAutoReconnect(true);
+
+  if (typeChanged) {
+    Serial.println("Board type changed on the setup page; restarting");
+    delay(200);
+    ESP.restart();
+  }
 }
 
 /*
