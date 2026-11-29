@@ -11,6 +11,7 @@
 #include <Arduino.h>
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
+#include <WiFiManager.h>
 #include <PubSubClient.h>
 #include <ArduinoJson.h>
 #include <Wire.h>
@@ -39,6 +40,7 @@ uint32_t dataSendIntervalMS = SENSOR_DATA_SEND_INTERVAL;
 uint32_t lastSend = 0;
 uint32_t lastMqttAttempt = 0;
 uint32_t lastControl = 0;
+
 
 /*
   readAnalogAvg reads the given pin multiple times and returns the average. 
@@ -113,7 +115,7 @@ Readings readSensors() {
   readClimate(read);
 
   read.soilRaw  = readAnalogAvg(PIN_SOIL);
-  read.soilPct  = toPercent(read.soilRaw, SOIL_RAW_DRY, SOIL_RAW_WET);
+    read.soilPct  = toPercent(read.soilRaw, boardSettings::soilDry(), boardSettings::soilWet());
 
   read.lux     = readLux();
   read.lightOk = !isnan(read.lux);
@@ -151,8 +153,8 @@ void sendData() {
     sensorData["light_lux"] = nullptr;
   }
   sensorData["rssi"] = WiFi.RSSI();
-  // Tells the backend whether this board drives actuators, so the app only shows controls when it does.
-  sensorData["has_actuators"] = (bool)ACTUATORS_ENABLED;
+  // Tells the backend whether this board drives actuators (chosen on the setup page), so the app only shows controls when it does.
+  sensorData["has_actuators"] = boardSettings::hasActuators();
   // Serialize the JSON document to a buffer and publish it to the MQTT broker. Print the result to Serial for debugging.
   // At most, the buffer should be less than 210 bytes, but we use 256 to be safe. 
   char buf[256];
@@ -168,11 +170,47 @@ void sendData() {
   Serial.printf("[pub %s] %s\n", ok ? "OK" : "FAIL", buf);
 }
 
+
+/*
+  calibrateSoil saves the soil sensor's current raw reading as "dry" (0%) or "wet" (100%), or "reset" goes back
+  to the defaults in config.h. Sent from the app's soil calibration buttons. Readings that look like a
+  disconnected sensor, or a dry/wet pair too close together to give useful percentages, are not saved.
+*/
+static void calibrateSoil(const char* point) {
+  if (strcmp(point, "reset") == 0) {
+    boardSettings::setSoilCalibration(SOIL_RAW_DRY, SOIL_RAW_WET);
+    Serial.println("[cal] soil calibration reset to defaults");
+  } else {
+    bool dry = strcmp(point, "dry") == 0;
+    if (!dry && strcmp(point, "wet") != 0) {
+      Serial.printf("[cal] unknown point: %s\n", point);
+      return;
+    }
+    int raw = readAnalogAvg(PIN_SOIL, 64);  // more samples than usual for a steady reading
+    if (raw < SOIL_RAW_MIN_VALID || raw > SOIL_RAW_MAX_VALID) {
+      Serial.printf("[cal] raw %d looks wrong; is the soil sensor connected?\n", raw);
+      return;
+    }
+    int newDry = dry ? raw : boardSettings::soilDry();
+    int newWet = dry ? boardSettings::soilWet() : raw;
+    if (abs(newDry - newWet) < SOIL_CAL_MIN_SPAN) {
+      Serial.printf("[cal] dry %d and wet %d are too close together; not saved\n", newDry, newWet);
+      return;
+    }
+    boardSettings::setSoilCalibration(newDry, newWet);
+    Serial.printf("[cal] soil %s = %d (dry %d, wet %d)\n", point, raw, newDry, newWet);
+  }
+  sendData();          // publish a reading with the new calibration straight away
+  lastSend = millis();
+}
+
+
 /*
   onMessage is the MQTT callback that gets called when a message is received on a subscribed topic.
   It deserializes the JSON payload and checks for a "cmd" field.
   "read":     sends the latest sensor readings immediately and restarts the send timer.
   "interval": sets the send interval to "seconds" (5-3600).
+  "calibrate": saves the soil sensor's current reading as "dry" (0%) or "wet" (100%), or "reset" to defaults.
   Anything else is logged as unknown.
 */
 void onMessage(char* topic, byte* payload, unsigned int len) {
@@ -196,35 +234,112 @@ void onMessage(char* topic, byte* payload, unsigned int len) {
     } else {
       Serial.printf("[cmd] interval out of range (5-3600): %lu\n", (unsigned long)s);
     }
+  } else if (strcmp(cmd, "calibrate") == 0) {
+    calibrateSoil(command["point"] | "");
   } else if (!actuators::handleCommand(command)) {
     Serial.printf("[cmd] unknown: %s\n", cmd);
   }
 }
 
+
 /*
-  connectWiFi connects to the Wi-Fi network using the credentials in secrets.h.
-  Waits up to WIFI_CONNECT_TIMEOUT, printing dots to Serial. If it can't connect, it carries on
-  offline (the actuator rules still run) and the ESP32 keeps retrying in the background.
-  After the first connection, the ESP32 reconnects automatically if Wi-Fi drops.
+  Time zones offered on the setup page: the name shown, and the POSIX rule the clock uses
+  (including the daylight saving dates).
+*/
+static const char* const TIME_ZONES[][2] = {
+  {"Alaska",   "AKST9AKDT,M3.2.0,M11.1.0"},
+  {"Hawaii",   "HST10"},
+  {"Pacific",  "PST8PDT,M3.2.0,M11.1.0"},
+  {"Mountain", "MST7MDT,M3.2.0,M11.1.0"},
+  {"Arizona",  "MST7"},
+  {"Central",  "CST6CDT,M3.2.0,M11.1.0"},
+  {"Eastern",  "EST5EDT,M3.2.0,M11.1.0"},
+};
+
+
+/*
+  timeZoneSelectHtml builds the time zone dropdown for the setup page, with the current zone selected.
+  Choosing an option copies its value into the hidden "tz" field, which WiFiManager saves.
+*/
+static String timeZoneSelectHtml(const char* current) {
+  String html = "<label for='tzsel'>Time zone (for the grow light schedule)</label>"
+                "<select id='tzsel' onchange=\"document.getElementById('tz').value=this.value\">";
+  for (auto& zone : TIME_ZONES) {
+    html += "<option value='" + String(zone[1]) + "'";
+    if (strcmp(zone[1], current) == 0) html += " selected";
+    html += ">" + String(zone[0]) + "</option>";
+  }
+  return html + "</select>";
+}
+
+
+/*
+  isKnownTimeZone returns true if tz is one of TIME_ZONES, so a bad value from the setup page is never saved.
+*/
+static bool isKnownTimeZone(const char* tz) {
+  for (auto& zone : TIME_ZONES) {
+    if (strcmp(zone[1], tz) == 0) return true;
+  }
+  return false;
+}
+
+
+/*
+  connectWiFi joins the Wi-Fi network saved on the board. If there isn't one (a new board) or it can't be
+  reached, the board opens its own Wi-Fi network named after its device ID (e.g. roots-a1b2c3) with a setup
+  page where the user picks their network and enters the password. The answers are saved, so this only
+  happens again if the network can't be reached at boot or the BOOT button is held.
+  After SETUP_PORTAL_TIMEOUT_S the board carries on offline (outputs stay off, actuator rules resume)
+  and keeps retrying the saved network in the background.
 */
 void connectWiFi() {
-  WiFi.mode(WIFI_STA);
-  WiFi.setAutoReconnect(true);
-  WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
-  Serial.print("Wi-Fi connecting");
+  WiFiManager wm;
+  wm.setConnectTimeout(WIFI_CONNECT_TIMEOUT / 1000);
+  wm.setConfigPortalTimeout(SETUP_PORTAL_TIMEOUT_S);
+  wm.setTitle("Roots setup");
 
-  uint32_t start = millis();
-  while (WiFi.status() != WL_CONNECTED && millis() - start < WIFI_CONNECT_TIMEOUT) {
-    delay(500);
-    Serial.print(".");
+  // Shown under the Wi-Fi fields, so the user can type it into the app's Add device screen.
+  String idHtml = "<p>Device ID: <b>" + deviceId + "</b><br>Enter this in the Roots app's Add device screen.</p>";
+  WiFiManagerParameter idText(idHtml.c_str());
+  wm.addParameter(&idText);
+
+  // Board type question. Checked = sensors + water pump, grow light and fan; unchecked = sensors only.
+  WiFiManagerParameter actuatorsBox("actuators", "This board has a water pump, grow light and fan", "T", 2,
+      boardSettings::hasActuators() ? "type=\"checkbox\" checked" : "type=\"checkbox\"", WFM_LABEL_AFTER);
+  wm.addParameter(&actuatorsBox);
+
+  // Time zone dropdown. The hidden field holds the value the dropdown picks, because WiFiManager only saves inputs.
+  WiFiManagerParameter tzField("tz", "", boardSettings::timeZone(), 40, "type=\"hidden\"");
+  wm.addParameter(&tzField);
+  String tzHtml = timeZoneSelectHtml(boardSettings::timeZone());
+  WiFiManagerParameter tzSelect(tzHtml.c_str());
+  wm.addParameter(&tzSelect);
+
+  // Runs when the setup page is saved. A different board type takes effect after a restart,
+  // because the actuators were already set up for the old one. The time zone applies straight away.
+  bool typeChanged = false;
+  wm.setSaveParamsCallback([&]() {
+    bool hasActuators = strcmp(actuatorsBox.getValue(), "T") == 0;  // an unchecked box sends nothing
+    typeChanged = hasActuators != boardSettings::hasActuators();
+    boardSettings::setHasActuators(hasActuators);
+    if (isKnownTimeZone(tzField.getValue())) boardSettings::setTimeZone(tzField.getValue());
+  });
+
+  Serial.println("Wi-Fi connecting (setup network opens if the saved network can't be reached)");
+  if (wm.autoConnect(deviceId.c_str())) {
+    Serial.printf("Wi-Fi OK, IP %s\n", WiFi.localIP().toString().c_str());
+  } else {
+    Serial.println("Wi-Fi not connected; running offline and retrying in the background");
   }
-  // Keep going without Wi-Fi: the actuator rules run offline, and auto-reconnect picks the network up later.
-  if (WiFi.status() != WL_CONNECTED) {
-    Serial.println("\nWi-Fi not connected yet; running offline and retrying in the background");
-    return;
+  WiFi.setAutoReconnect(true);
+
+  if (typeChanged) {
+    Serial.println("Board type changed on the setup page; restarting");
+    delay(200);
+    ESP.restart();
   }
-  Serial.printf("\nWi-Fi OK, IP %s\n", WiFi.localIP().toString().c_str());
 }
+
 
 /*
   connectMqtt connects to the MQTT broker using the credentials in secrets.h.
@@ -251,6 +366,7 @@ bool connectMqtt() {
   return ok;
 }
 
+
 /*
   setupSensors initializes the ADC, then the AHT20 temperature/humidity sensor and the TSL2591 light sensor on the shared I2C bus.
 */
@@ -271,9 +387,11 @@ void setupSensors() {
   }
 }
 
+
 /*
   setupDeviceId builds a unique device ID from the MAC address and the MQTT topic strings.
-  Must run after connectWiFi() so the Wi-Fi hardware is initialized.
+  Must run after WiFi.mode() (so the Wi-Fi hardware can report its MAC) and before connectWiFi(),
+  which names the setup network after the device ID.
 */
 void setupDeviceId() {
   uint8_t mac[6];
@@ -289,6 +407,7 @@ void setupDeviceId() {
   Serial.printf("Device ID: %s\n", deviceId.c_str());
 }
 
+
 /*
   mqttPublish publishes to roots/<deviceId>/<subtopic>. Passed to the actuator module.
 */
@@ -297,6 +416,7 @@ bool mqttPublish(const char* subtopic, const char* payload, bool retained) {
   String topic = String(TOPIC_ROOT) + "/" + deviceId + "/" + subtopic;
   return mqtt.publish(topic.c_str(), payload, retained);
 }
+
 
 /*
   setupMqtt configures the MQTT client. The actual connection happens in loop().
@@ -310,23 +430,51 @@ void setupMqtt() {
   mqtt.setSocketTimeout(5);  // seconds; bounds how long a stalled connect/read can block loop()
 }
 
+
+/*
+  checkSetupButton forgets the saved Wi-Fi and restarts into setup mode when the BOOT button is held
+  for SETUP_HOLD_MS, so the setup page opens again (to change network, board type or time zone).
+  Restarting also switches every output off.
+*/
+void checkSetupButton() {
+  static uint32_t pressedSince = 0;
+  if (digitalRead(PIN_SETUP_BUTTON) == LOW) {
+    if (pressedSince == 0) pressedSince = millis();
+    if (millis() - pressedSince >= SETUP_HOLD_MS) {
+      Serial.println("Setup button held: forgetting Wi-Fi and restarting into setup");
+      WiFiManager wm;
+      wm.resetSettings();
+      delay(200);
+      ESP.restart();
+    }
+  } else {
+    pressedSince = 0;
+  }
+}
+
+
 /*
   setup runs once at boot, initializing Serial, sensors, Wi-Fi, device ID, and MQTT.
 */
 void setup() {
   Serial.begin(115200);
+  boardSettings::load();            // before actuators::begin, which reads the board type
+  pinMode(PIN_SETUP_BUTTON, INPUT_PULLUP);
   actuators::begin(mqttPublish);    // first, so every output is held OFF from boot
   setupSensors();
-  connectWiFi();
-  configTzTime(TZ_INFO, NTP_SERVER1, NTP_SERVER2);  // clock for the grow light schedule
+  WiFi.mode(WIFI_STA);  // starts the Wi-Fi hardware so setupDeviceId can read the MAC address
   setupDeviceId();
+  connectWiFi();
+  configTzTime(boardSettings::timeZone(), NTP_SERVER1, NTP_SERVER2);  // clock for the grow light schedule
   setupMqtt();
 }
+
 
 /*
   loop runs the main application logic, handling MQTT connection management and sensor data transmission.
 */
 void loop() {
+  checkSetupButton();
   // Actuator timers and local control run even when MQTT/Wi-Fi is down.
   actuators::tick();
   if (millis() - lastControl >= CONTROL_INTERVAL) {

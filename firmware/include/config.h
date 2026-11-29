@@ -14,19 +14,21 @@
 #define PIN_I2C_SCL   22
 
 // Calibration values for sensors
-// Read raw values in air / in water and input them here.
+// Default soil sensor calibration. Each board can be calibrated from the app
+// (Plant settings -> Soil sensor calibration), which saves its own values on the board.
 #define SOIL_RAW_DRY  3000
 #define SOIL_RAW_WET  1300
+#define SOIL_CAL_MIN_SPAN 300   // dry and wet raw values must be at least this far apart to be saved
 
 // Timing 
 #define SENSOR_DATA_SEND_INTERVAL 10000UL // 10 seconds
 #define WIFI_CONNECT_TIMEOUT      20000UL   // 20 seconds before restarting
 #define MQTT_RETRY_INTERVAL       5000UL    // 5 seconds between broker reconnects
-
+#define SETUP_PORTAL_TIMEOUT_S    300       // how long the setup network stays up before carrying on offline
 
 // Actuators
-// Set to 0 for a sensor-only board; all actuator code compiles out.
-#define ACTUATORS_ENABLED 1
+// Whether a board has them is chosen on the Wi-Fi setup page (see board_settings.h), not here.
+
 
 // Output pins (plain GPIOs, not strapping pins, not ADC1 so analog inputs stay free).
 #define PIN_PUMP      25
@@ -54,7 +56,11 @@
 // How often sensors are read for the control loop (independent of the publish interval).
 #define CONTROL_INTERVAL    10000UL
 
-// Time zone for the grow light schedule (POSIX TZ string; Alaska).
+// Default time zone for the grow light schedule (POSIX TZ string). Users can pick another on the setup page.
 #define TZ_INFO     "AKST9AKDT,M3.2.0,M11.1.0"
 #define NTP_SERVER1 "pool.ntp.org"
 #define NTP_SERVER2 "time.nist.gov"
+
+// Setup button: hold for SETUP_HOLD_MS to forget the saved Wi-Fi and reopen the setup network.
+#define PIN_SETUP_BUTTON  0       // BOOT button on the DevKit
+#define SETUP_HOLD_MS     5000UL

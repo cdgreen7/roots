@@ -10,6 +10,9 @@ import WateringRules from '../../components/settings/WateringRules';
 import FanRules from '../../components/settings/FanRules';
 import GrowLightRules from '../../components/settings/GrowLightRules';
 import AdvancedWatering from '../../components/settings/AdvancedWatering';
+import SoilCalibration from '../../components/settings/SoilCalibration';
+
+
 /*
   PlantSettingsScreen shows a plant's actuators and automation rules, as its board last reported them.
   Changes are sent to the board, so they only work while it's online.
@@ -92,7 +95,7 @@ export default function PlantSettingsScreen() {
           {"The board is offline. Settings can be changed once it reconnects."} 
         </Text>
       )}
-
+      <SoilCalibration plantId={plant.id} disabled={offline} />
       {!plant.has_actuators ? (
         <Text style={styles.notice}>
           {"This board only has sensors, so there is nothing to control. Watering schedules are on the Schedule tab."}
