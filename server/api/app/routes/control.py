@@ -1,13 +1,11 @@
 """
-/actuators (FR5), /rules (FR6), and /pump_reset. Changes are sent to the board over MQTT;
+/actuators (FR5), /rules (FR6), /pump_reset, and /calibrate_soil. Changes are sent to the board over MQTT;
 the board reports its new state back, and GET /actuators and GET /rules return what it last reported.
 """
 from typing import Literal
 from uuid import UUID
-
 from fastapi import APIRouter
 from pydantic import BaseModel, Field
-
 from ..services import control
 from .deps import Bridge, CurrentUser, Pool
 
@@ -50,6 +48,14 @@ class RulesUpdate(BaseModel):
     plant_id: UUID
     rules: Rules
 
+
+class SoilCalibration(BaseModel):
+    """
+    SoilCalibration is the body of POST /calibrate_soil.
+    """
+    plant_id: UUID
+    point: Literal["dry", "wet", "reset"]
+    
 
 class PumpReset(BaseModel):
     """
@@ -99,3 +105,12 @@ async def pump_reset(pool: Pool, bridge: Bridge, user_id: CurrentUser, body: Pum
     pump_reset clears a pump fault so auto watering starts again.
     """
     return await control.pump_reset(pool, bridge, user_id, body.plant_id)
+
+
+@router.post("/calibrate_soil")
+async def calibrate_soil(pool: Pool, bridge: Bridge, user_id: CurrentUser, body: SoilCalibration):
+    """
+    calibrate_soil tells the board to save its soil sensor's current reading as 0% ("dry") or 100% ("wet"),
+    or to go back to its default values ("reset"). Returns {plant_id, point}.
+    """
+    return await control.calibrate_soil(pool, bridge, user_id, body.plant_id, body.point)

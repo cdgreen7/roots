@@ -61,6 +61,17 @@ async def pump_reset(pool: asyncpg.Pool, publisher: CommandPublisher, user_id: U
     return {"plant_id": plant_id, "pump_reset": True}
 
 
+async def calibrate_soil(pool: asyncpg.Pool, publisher: CommandPublisher, user_id: UUID, plant_id: UUID,
+                         point: str) -> dict:
+    """
+    calibrate_soil tells the board to save its soil sensor's current raw reading as 0% ("dry") or 100% ("wet"),
+    or to go back to its defaults ("reset"). The board takes the reading itself, so the sensor has to be
+    in dry air or water when this is sent. Works on sensor-only boards too.
+    """
+    await _send(pool, publisher, user_id, plant_id, {"cmd": "calibrate", "point": point})
+    return {"plant_id": plant_id, "point": point}
+
+
 async def update_rules(pool: asyncpg.Pool, publisher: CommandPublisher, user_id: UUID, plant_id: UUID,
                        changes: dict) -> dict:
     """
