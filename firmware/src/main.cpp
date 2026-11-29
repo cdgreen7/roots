@@ -201,6 +201,44 @@ void onMessage(char* topic, byte* payload, unsigned int len) {
     Serial.printf("[cmd] unknown: %s\n", cmd);
   }
 }
+/*
+  Time zones offered on the setup page: the name shown, and the POSIX rule the clock uses
+  (including the daylight saving dates).
+*/
+static const char* const TIME_ZONES[][2] = {
+  {"Alaska",   "AKST9AKDT,M3.2.0,M11.1.0"},
+  {"Hawaii",   "HST10"},
+  {"Pacific",  "PST8PDT,M3.2.0,M11.1.0"},
+  {"Mountain", "MST7MDT,M3.2.0,M11.1.0"},
+  {"Arizona",  "MST7"},
+  {"Central",  "CST6CDT,M3.2.0,M11.1.0"},
+  {"Eastern",  "EST5EDT,M3.2.0,M11.1.0"},
+};
+
+/*
+  timeZoneSelectHtml builds the time zone dropdown for the setup page, with the current zone selected.
+  Choosing an option copies its value into the hidden "tz" field, which WiFiManager saves.
+*/
+static String timeZoneSelectHtml(const char* current) {
+  String html = "<label for='tzsel'>Time zone (for the grow light schedule)</label>"
+                "<select id='tzsel' onchange=\"document.getElementById('tz').value=this.value\">";
+  for (auto& zone : TIME_ZONES) {
+    html += "<option value='" + String(zone[1]) + "'";
+    if (strcmp(zone[1], current) == 0) html += " selected";
+    html += ">" + String(zone[0]) + "</option>";
+  }
+  return html + "</select>";
+}
+
+/*
+  isKnownTimeZone returns true if tz is one of TIME_ZONES, so a bad value from the setup page is never saved.
+*/
+static bool isKnownTimeZone(const char* tz) {
+  for (auto& zone : TIME_ZONES) {
+    if (strcmp(zone[1], tz) == 0) return true;
+  }
+  return false;
+}
 
 /*
   connectWiFi joins the Wi-Fi network saved on the board. If there isn't one (a new board) or it can't be
@@ -226,13 +264,21 @@ void connectWiFi() {
       boardSettings::hasActuators() ? "type=\"checkbox\" checked" : "type=\"checkbox\"", WFM_LABEL_AFTER);
   wm.addParameter(&actuatorsBox);
 
+  // Time zone dropdown. The hidden field holds the value the dropdown picks, because WiFiManager only saves inputs.
+  WiFiManagerParameter tzField("tz", "", boardSettings::timeZone(), 40, "type=\"hidden\"");
+  wm.addParameter(&tzField);
+  String tzHtml = timeZoneSelectHtml(boardSettings::timeZone());
+  WiFiManagerParameter tzSelect(tzHtml.c_str());
+  wm.addParameter(&tzSelect);
+
   // Runs when the setup page is saved. A different board type takes effect after a restart,
-  // because the actuators were already set up for the old one.
+  // because the actuators were already set up for the old one. The time zone applies straight away.
   bool typeChanged = false;
   wm.setSaveParamsCallback([&]() {
     bool hasActuators = strcmp(actuatorsBox.getValue(), "T") == 0;  // an unchecked box sends nothing
     typeChanged = hasActuators != boardSettings::hasActuators();
     boardSettings::setHasActuators(hasActuators);
+    if (isKnownTimeZone(tzField.getValue())) boardSettings::setTimeZone(tzField.getValue());
   });
 
   Serial.println("Wi-Fi connecting (setup network opens if the saved network can't be reached)");
@@ -368,7 +414,7 @@ void setup() {
   WiFi.mode(WIFI_STA);  // starts the Wi-Fi hardware so setupDeviceId can read the MAC address
   setupDeviceId();
   connectWiFi();
-  configTzTime(TZ_INFO, NTP_SERVER1, NTP_SERVER2);  // clock for the grow light schedule
+  configTzTime(boardSettings::timeZone(), NTP_SERVER1, NTP_SERVER2);  // clock for the grow light schedule
   setupMqtt();
 }
 
