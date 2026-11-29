@@ -10,7 +10,7 @@ import WateringRules from '../../components/settings/WateringRules';
 import FanRules from '../../components/settings/FanRules';
 import GrowLightRules from '../../components/settings/GrowLightRules';
 import AdvancedWatering from '../../components/settings/AdvancedWatering';
-import SoilCalibration fron '../../components/settings/SoilCalibration';
+import SoilCalibration from '../../components/settings/SoilCalibration';
 
 
 /*
