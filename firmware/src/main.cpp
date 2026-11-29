@@ -273,7 +273,8 @@ void setupSensors() {
 
 /*
   setupDeviceId builds a unique device ID from the MAC address and the MQTT topic strings.
-  Must run after connectWiFi() so the Wi-Fi hardware is initialized.
+  Must run after WiFi.mode() (so the Wi-Fi hardware can report its MAC) and before connectWiFi(),
+  which names the setup network after the device ID.
 */
 void setupDeviceId() {
   uint8_t mac[6];
@@ -317,9 +318,10 @@ void setup() {
   Serial.begin(115200);
   actuators::begin(mqttPublish);    // first, so every output is held OFF from boot
   setupSensors();
+  WiFi.mode(WIFI_STA);  // starts the Wi-Fi hardware so setupDeviceId can read the MAC address
+  setupDeviceId();
   connectWiFi();
   configTzTime(TZ_INFO, NTP_SERVER1, NTP_SERVER2);  // clock for the grow light schedule
-  setupDeviceId();
   setupMqtt();
 }
 
