@@ -14,9 +14,11 @@
 #define PIN_I2C_SCL   22
 
 // Calibration values for sensors
-// Read raw values in air / in water and input them here.
+// Default soil sensor calibration. Each board can be calibrated from the app
+// (Plant settings -> Soil sensor calibration), which saves its own values on the board.
 #define SOIL_RAW_DRY  3000
 #define SOIL_RAW_WET  1300
+#define SOIL_CAL_MIN_SPAN 300   // dry and wet raw values must be at least this far apart to be saved
 
 // Timing 
 #define SENSOR_DATA_SEND_INTERVAL 10000UL // 10 seconds

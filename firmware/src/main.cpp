@@ -41,6 +41,7 @@ uint32_t lastSend = 0;
 uint32_t lastMqttAttempt = 0;
 uint32_t lastControl = 0;
 
+
 /*
   readAnalogAvg reads the given pin multiple times and returns the average. 
   Helpful for smoothing out noise in the readings.
@@ -114,7 +115,7 @@ Readings readSensors() {
   readClimate(read);
 
   read.soilRaw  = readAnalogAvg(PIN_SOIL);
-  read.soilPct  = toPercent(read.soilRaw, SOIL_RAW_DRY, SOIL_RAW_WET);
+    read.soilPct  = toPercent(read.soilRaw, boardSettings::soilDry(), boardSettings::soilWet());
 
   read.lux     = readLux();
   read.lightOk = !isnan(read.lux);
@@ -169,11 +170,47 @@ void sendData() {
   Serial.printf("[pub %s] %s\n", ok ? "OK" : "FAIL", buf);
 }
 
+
+/*
+  calibrateSoil saves the soil sensor's current raw reading as "dry" (0%) or "wet" (100%), or "reset" goes back
+  to the defaults in config.h. Sent from the app's soil calibration buttons. Readings that look like a
+  disconnected sensor, or a dry/wet pair too close together to give useful percentages, are not saved.
+*/
+static void calibrateSoil(const char* point) {
+  if (strcmp(point, "reset") == 0) {
+    boardSettings::setSoilCalibration(SOIL_RAW_DRY, SOIL_RAW_WET);
+    Serial.println("[cal] soil calibration reset to defaults");
+  } else {
+    bool dry = strcmp(point, "dry") == 0;
+    if (!dry && strcmp(point, "wet") != 0) {
+      Serial.printf("[cal] unknown point: %s\n", point);
+      return;
+    }
+    int raw = readAnalogAvg(PIN_SOIL, 64);  // more samples than usual for a steady reading
+    if (raw < SOIL_RAW_MIN_VALID || raw > SOIL_RAW_MAX_VALID) {
+      Serial.printf("[cal] raw %d looks wrong; is the soil sensor connected?\n", raw);
+      return;
+    }
+    int newDry = dry ? raw : boardSettings::soilDry();
+    int newWet = dry ? boardSettings::soilWet() : raw;
+    if (abs(newDry - newWet) < SOIL_CAL_MIN_SPAN) {
+      Serial.printf("[cal] dry %d and wet %d are too close together; not saved\n", newDry, newWet);
+      return;
+    }
+    boardSettings::setSoilCalibration(newDry, newWet);
+    Serial.printf("[cal] soil %s = %d (dry %d, wet %d)\n", point, raw, newDry, newWet);
+  }
+  sendData();          // publish a reading with the new calibration straight away
+  lastSend = millis();
+}
+
+
 /*
   onMessage is the MQTT callback that gets called when a message is received on a subscribed topic.
   It deserializes the JSON payload and checks for a "cmd" field.
   "read":     sends the latest sensor readings immediately and restarts the send timer.
   "interval": sets the send interval to "seconds" (5-3600).
+  "calibrate": saves the soil sensor's current reading as "dry" (0%) or "wet" (100%), or "reset" to defaults.
   Anything else is logged as unknown.
 */
 void onMessage(char* topic, byte* payload, unsigned int len) {
@@ -197,10 +234,14 @@ void onMessage(char* topic, byte* payload, unsigned int len) {
     } else {
       Serial.printf("[cmd] interval out of range (5-3600): %lu\n", (unsigned long)s);
     }
+  } else if (strcmp(cmd, "calibrate") == 0) {
+    calibrateSoil(command["point"] | "");
   } else if (!actuators::handleCommand(command)) {
     Serial.printf("[cmd] unknown: %s\n", cmd);
   }
 }
+
+
 /*
   Time zones offered on the setup page: the name shown, and the POSIX rule the clock uses
   (including the daylight saving dates).
@@ -214,6 +255,7 @@ static const char* const TIME_ZONES[][2] = {
   {"Central",  "CST6CDT,M3.2.0,M11.1.0"},
   {"Eastern",  "EST5EDT,M3.2.0,M11.1.0"},
 };
+
 
 /*
   timeZoneSelectHtml builds the time zone dropdown for the setup page, with the current zone selected.
@@ -230,6 +272,7 @@ static String timeZoneSelectHtml(const char* current) {
   return html + "</select>";
 }
 
+
 /*
   isKnownTimeZone returns true if tz is one of TIME_ZONES, so a bad value from the setup page is never saved.
 */
@@ -239,6 +282,7 @@ static bool isKnownTimeZone(const char* tz) {
   }
   return false;
 }
+
 
 /*
   connectWiFi joins the Wi-Fi network saved on the board. If there isn't one (a new board) or it can't be
@@ -296,6 +340,7 @@ void connectWiFi() {
   }
 }
 
+
 /*
   connectMqtt connects to the MQTT broker using the credentials in secrets.h.
   Sets a Last Will so the broker publishes a retained "offline" status if the board drops off.
@@ -321,6 +366,7 @@ bool connectMqtt() {
   return ok;
 }
 
+
 /*
   setupSensors initializes the ADC, then the AHT20 temperature/humidity sensor and the TSL2591 light sensor on the shared I2C bus.
 */
@@ -341,6 +387,7 @@ void setupSensors() {
   }
 }
 
+
 /*
   setupDeviceId builds a unique device ID from the MAC address and the MQTT topic strings.
   Must run after WiFi.mode() (so the Wi-Fi hardware can report its MAC) and before connectWiFi(),
@@ -360,6 +407,7 @@ void setupDeviceId() {
   Serial.printf("Device ID: %s\n", deviceId.c_str());
 }
 
+
 /*
   mqttPublish publishes to roots/<deviceId>/<subtopic>. Passed to the actuator module.
 */
@@ -368,6 +416,7 @@ bool mqttPublish(const char* subtopic, const char* payload, bool retained) {
   String topic = String(TOPIC_ROOT) + "/" + deviceId + "/" + subtopic;
   return mqtt.publish(topic.c_str(), payload, retained);
 }
+
 
 /*
   setupMqtt configures the MQTT client. The actual connection happens in loop().
@@ -380,6 +429,7 @@ void setupMqtt() {
   mqtt.setKeepAlive(30);
   mqtt.setSocketTimeout(5);  // seconds; bounds how long a stalled connect/read can block loop()
 }
+
 
 /*
   checkSetupButton forgets the saved Wi-Fi and restarts into setup mode when the BOOT button is held
@@ -402,6 +452,7 @@ void checkSetupButton() {
   }
 }
 
+
 /*
   setup runs once at boot, initializing Serial, sensors, Wi-Fi, device ID, and MQTT.
 */
@@ -417,6 +468,7 @@ void setup() {
   configTzTime(boardSettings::timeZone(), NTP_SERVER1, NTP_SERVER2);  // clock for the grow light schedule
   setupMqtt();
 }
+
 
 /*
   loop runs the main application logic, handling MQTT connection management and sensor data transmission.
