@@ -336,11 +336,33 @@ void setupMqtt() {
 }
 
 /*
+  checkSetupButton forgets the saved Wi-Fi and restarts into setup mode when the BOOT button is held
+  for SETUP_HOLD_MS, so the setup page opens again (to change network, board type or time zone).
+  Restarting also switches every output off.
+*/
+void checkSetupButton() {
+  static uint32_t pressedSince = 0;
+  if (digitalRead(PIN_SETUP_BUTTON) == LOW) {
+    if (pressedSince == 0) pressedSince = millis();
+    if (millis() - pressedSince >= SETUP_HOLD_MS) {
+      Serial.println("Setup button held: forgetting Wi-Fi and restarting into setup");
+      WiFiManager wm;
+      wm.resetSettings();
+      delay(200);
+      ESP.restart();
+    }
+  } else {
+    pressedSince = 0;
+  }
+}
+
+/*
   setup runs once at boot, initializing Serial, sensors, Wi-Fi, device ID, and MQTT.
 */
 void setup() {
   Serial.begin(115200);
   boardSettings::load();            // before actuators::begin, which reads the board type
+  pinMode(PIN_SETUP_BUTTON, INPUT_PULLUP);
   actuators::begin(mqttPublish);    // first, so every output is held OFF from boot
   setupSensors();
   WiFi.mode(WIFI_STA);  // starts the Wi-Fi hardware so setupDeviceId can read the MAC address
@@ -354,6 +376,7 @@ void setup() {
   loop runs the main application logic, handling MQTT connection management and sensor data transmission.
 */
 void loop() {
+  checkSetupButton();
   // Actuator timers and local control run even when MQTT/Wi-Fi is down.
   actuators::tick();
   if (millis() - lastControl >= CONTROL_INTERVAL) {

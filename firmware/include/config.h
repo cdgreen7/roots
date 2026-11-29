@@ -58,3 +58,7 @@
 #define TZ_INFO     "AKST9AKDT,M3.2.0,M11.1.0"
 #define NTP_SERVER1 "pool.ntp.org"
 #define NTP_SERVER2 "time.nist.gov"
+
+// Setup button: hold for SETUP_HOLD_MS to forget the saved Wi-Fi and reopen the setup network.
+#define PIN_SETUP_BUTTON  0       // BOOT button on the DevKit
+#define SETUP_HOLD_MS     5000UL
