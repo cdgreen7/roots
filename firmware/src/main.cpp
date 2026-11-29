@@ -151,8 +151,8 @@ void sendData() {
     sensorData["light_lux"] = nullptr;
   }
   sensorData["rssi"] = WiFi.RSSI();
-  // Tells the backend whether this board drives actuators, so the app only shows controls when it does.
-  sensorData["has_actuators"] = (bool)ACTUATORS_ENABLED;
+  // Tells the backend whether this board drives actuators (chosen on the setup page), so the app only shows controls when it does.
+  sensorData["has_actuators"] = boardSettings::hasActuators();
   // Serialize the JSON document to a buffer and publish it to the MQTT broker. Print the result to Serial for debugging.
   // At most, the buffer should be less than 210 bytes, but we use 256 to be safe. 
   char buf[256];
@@ -316,6 +316,7 @@ void setupMqtt() {
 */
 void setup() {
   Serial.begin(115200);
+  boardSettings::load();            // before actuators::begin, which reads the board type
   actuators::begin(mqttPublish);    // first, so every output is held OFF from boot
   setupSensors();
   WiFi.mode(WIFI_STA);  // starts the Wi-Fi hardware so setupDeviceId can read the MAC address

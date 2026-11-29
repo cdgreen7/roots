@@ -25,8 +25,8 @@
 
 
 // Actuators
-// Set to 0 for a sensor-only board; all actuator code compiles out.
-#define ACTUATORS_ENABLED 1
+// Whether a board has them is chosen on the Wi-Fi setup page (see board_settings.h), not here.
+
 
 // Output pins (plain GPIOs, not strapping pins, not ADC1 so analog inputs stay free).
 #define PIN_PUMP      25

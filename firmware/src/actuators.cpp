@@ -5,7 +5,7 @@
   The actuators can also be controlled manually through MQTT commands, which override the rules until the override expires or is cleared.
 */
 #include "actuators.h"
-#if ACTUATORS_ENABLED
+#include "board_settings.h"
 
 #include <Preferences.h>
 #include <time.h>
@@ -71,6 +71,8 @@ static Rules rules = {
 };
 
 static Preferences prefs;
+// False on a sensor-only board: outputs stay off and the rules, commands and publishing are skipped.
+static bool enabled = false;
 static PublishFn   publishFn = nullptr;
 
 // Pump auto-watering state machine
@@ -239,6 +241,7 @@ static void publishRules() {
   publishAll publishes both the actuator state and the rules. Called on MQTT connect.
 */
 void publishAll() {
+  if (!enabled) return;
   publishState();
   publishRules();
 }
@@ -247,7 +250,7 @@ void publishAll() {
   pumpRunning returns true while the pump is on. main.cpp skips MQTT reconnects while it is,
   because a blocking TLS connect would stop tick() from switching the pump off on time.
 */
-bool pumpRunning() { return acts[PUMP].on; }
+bool pumpRunning() { return enabled && acts[PUMP].on; }
 
 /*
   Automatic rules take the latest sensor readings and decide whether to turn each actuator on or off.
@@ -331,6 +334,7 @@ static void autoLight() {
   update is called after each sensor read. It saves the readings, runs the automatic rules, and publishes the actuator state if it changed.
 */
 void update(const Readings& r) {
+  if (!enabled) return;
   last = r;
   haveReadings = true;
   autoPump(r);
@@ -343,6 +347,7 @@ void update(const Readings& r) {
   tick is called frequently from loop() to check for timed manual overrides, pump pulse timeouts, and light schedule changes.
 */
 void tick() {
+  if (!enabled) return;
   for (uint8_t i = 0; i < COUNT; i++) {
     Actuator& a = acts[i];
 
@@ -462,6 +467,7 @@ static void cmdRules(JsonDocument& c) {
   Returns true if it was an actuator command, false so main.cpp can handle it otherwise.
 */
 bool handleCommand(JsonDocument& c) {
+  if (!enabled) return false;
   const char* cmd = c["cmd"] | "";
   if      (strcmp(cmd, "actuator") == 0)  cmdActuator(c);
   else if (strcmp(cmd, "rules") == 0)     cmdRules(c);
@@ -486,7 +492,9 @@ void begin(PublishFn publish) {
   loadRules();
   pumpFault = prefs.getBool("pfault", false);
   if (pumpFault) Serial.println("[act] pump fault still set from before reboot; send pump_reset to clear");
+  
+  enabled = boardSettings::hasActuators();
+  Serial.println(enabled ? "[act] actuators enabled" : "[act] sensor-only board; actuators disabled");
 }
 
 }  // namespace actuators
-#endif
