@@ -11,6 +11,7 @@
 #include <Arduino.h>
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
+#include <WiFiManager.h>
 #include <PubSubClient.h>
 #include <ArduinoJson.h>
 #include <Wire.h>
@@ -202,28 +203,26 @@ void onMessage(char* topic, byte* payload, unsigned int len) {
 }
 
 /*
-  connectWiFi connects to the Wi-Fi network using the credentials in secrets.h.
-  Waits up to WIFI_CONNECT_TIMEOUT, printing dots to Serial. If it can't connect, it carries on
-  offline (the actuator rules still run) and the ESP32 keeps retrying in the background.
-  After the first connection, the ESP32 reconnects automatically if Wi-Fi drops.
+  connectWiFi joins the Wi-Fi network saved on the board. If there isn't one (a new board) or it can't be
+  reached, the board opens its own Wi-Fi network named after its device ID (e.g. roots-a1b2c3) with a setup
+  page where the user picks their network and enters the password. The answers are saved, so this only
+  happens again if the network can't be reached at boot or the BOOT button is held.
+  After SETUP_PORTAL_TIMEOUT_S the board carries on offline (outputs stay off, actuator rules resume)
+  and keeps retrying the saved network in the background.
 */
 void connectWiFi() {
-  WiFi.mode(WIFI_STA);
-  WiFi.setAutoReconnect(true);
-  WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
-  Serial.print("Wi-Fi connecting");
+  WiFiManager wm;
+  wm.setConnectTimeout(WIFI_CONNECT_TIMEOUT / 1000);
+  wm.setConfigPortalTimeout(SETUP_PORTAL_TIMEOUT_S);
+  wm.setTitle("Roots setup");
 
-  uint32_t start = millis();
-  while (WiFi.status() != WL_CONNECTED && millis() - start < WIFI_CONNECT_TIMEOUT) {
-    delay(500);
-    Serial.print(".");
+  Serial.println("Wi-Fi connecting (setup network opens if the saved network can't be reached)");
+  if (wm.autoConnect(deviceId.c_str())) {
+    Serial.printf("Wi-Fi OK, IP %s\n", WiFi.localIP().toString().c_str());
+  } else {
+    Serial.println("Wi-Fi not connected; running offline and retrying in the background");
   }
-  // Keep going without Wi-Fi: the actuator rules run offline, and auto-reconnect picks the network up later.
-  if (WiFi.status() != WL_CONNECTED) {
-    Serial.println("\nWi-Fi not connected yet; running offline and retrying in the background");
-    return;
-  }
-  Serial.printf("\nWi-Fi OK, IP %s\n", WiFi.localIP().toString().c_str());
+  WiFi.setAutoReconnect(true);
 }
 
 /*

@@ -22,7 +22,7 @@
 #define SENSOR_DATA_SEND_INTERVAL 10000UL // 10 seconds
 #define WIFI_CONNECT_TIMEOUT      20000UL   // 20 seconds before restarting
 #define MQTT_RETRY_INTERVAL       5000UL    // 5 seconds between broker reconnects
-
+#define SETUP_PORTAL_TIMEOUT_S    300       // how long the setup network stays up before carrying on offline
 
 // Actuators
 // Whether a board has them is chosen on the Wi-Fi setup page (see board_settings.h), not here.
