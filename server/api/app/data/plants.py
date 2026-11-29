@@ -71,3 +71,11 @@ async def mark_seen(pool: asyncpg.Pool, device_id: str) -> None:
     arrived before the plant existed, so without this it would show offline until it reconnected.
     """
     await pool.execute("UPDATE plants SET last_seen_at = now(), online = true WHERE device_id = $1", device_id)
+
+
+async def delete_plant(pool: asyncpg.Pool, plant_id: UUID) -> None:
+    """
+    delete_plant removes the plant. Its readings, rules, actuator state, and posts are deleted with it
+    (ON DELETE CASCADE), and its board can be linked again.
+    """
+    await pool.execute("DELETE FROM plants WHERE id = $1", plant_id)

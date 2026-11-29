@@ -49,6 +49,17 @@ async def link_device(pool: asyncpg.Pool, user_id: UUID, device_id: str, plant_n
     return {"plant_id": plant["id"], "linked": True}
 
 
+async def remove_plant(pool: asyncpg.Pool, user_id: UUID, plant_id: UUID) -> dict:
+    """
+    remove_plant deletes one of the user's plants and its history, and frees its board so it can be linked again.
+    The board keeps running its saved rules; the server just stops storing its data.
+    Raises NotFound if the user doesn't own the plant.
+    """
+    await owned_plant(pool, user_id, plant_id)
+    await plants.delete_plant(pool, plant_id)
+    return {"plant_id": plant_id, "removed": True}
+
+
 async def list_plants(pool: asyncpg.Pool, user_id: UUID) -> list[dict]:
     """
     list_plants returns the user's own plants, each with health: "healthy" if it has no alerts,

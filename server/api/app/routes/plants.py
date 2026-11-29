@@ -1,5 +1,5 @@
 """
-/link (FR11), /plants, /plant_readings (FR1-FR4), and /alerts (FR12).
+/link (FR11), /plants (list and remove), /plant_readings (FR1-FR4), and /alerts (FR12).
 """
 from datetime import datetime
 from uuid import UUID
@@ -29,6 +29,15 @@ async def link(pool: Pool, user_id: CurrentUser, body: Link):
     Returns {plant_id, linked}.
     """
     return await plants.link_device(pool, user_id, body.device_id, body.plant_name)
+
+
+@router.delete("/plants/{plant_id}")
+async def remove_plant(pool: Pool, user_id: CurrentUser, plant_id: UUID):
+    """
+    remove_plant deletes the plant and its history, and frees its board so it can be linked again.
+    Returns {plant_id, removed}.
+    """
+    return await plants.remove_plant(pool, user_id, plant_id)
 
 
 @router.get("/plants")
