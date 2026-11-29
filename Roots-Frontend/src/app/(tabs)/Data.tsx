@@ -4,6 +4,7 @@ import { apiRequest } from '@/api/client';
 import { globalStyles } from '@/styles/global';
 import {StyleSheet, Text, View, ImageBackground, ScrollView, FlatList, Pressable,} from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useRouter } from 'expo-router';
 import { usePlants } from '../context';
 import { cToF, show } from '../../utils/units';
 import { PlantReadings, getRecentReadings } from '../../api/readings';
@@ -49,6 +50,7 @@ async function loadPastData(plantId: string): Promise<PastData[]> {
 
 export default function DataDashboard() {
     //define variables for easy integration with sensor data
+    const router = useRouter();
     const { plants, loading, error, loadPlants } = usePlants();
 
     // The plant picked in the dropdown. Until one is picked (or if it's gone), the first plant is shown.
@@ -132,7 +134,17 @@ export default function DataDashboard() {
 
     return (
     <ScrollView style={globalStyles.container}>
-        <Text style={globalStyles.title}>Plant Data</Text>
+        <View style={globalStyles.header}>
+            <Text style={globalStyles.title}>Plant Data</Text>
+            {currentPlant && (
+                <Pressable
+                    onPress={() => router.push({ pathname: '/settings/[plantId]', params: { plantId: currentPlant.id } })}
+                    accessibilityLabel='Plant settings'
+                >
+                    <Ionicons name='settings-outline' size={28} color='#68512e' />
+                </Pressable>
+            )}
+        </View>
         {/* Plant dropdown */}
         <View style={styles.dropdownContainer}>
             <Pressable
