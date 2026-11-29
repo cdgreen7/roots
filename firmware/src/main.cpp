@@ -22,6 +22,7 @@
 #include "ca_cert.h"
 #include "readings.h"
 #include "actuators.h"
+#include "board_settings.h"
 
 /*
   Globals
