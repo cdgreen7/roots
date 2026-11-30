@@ -1,0 +1,11 @@
+# Mosquitto access control for Roots: who may publish and subscribe to which topics.
+# Anything not allowed here is denied. Restart the broker after changing it: docker compose restart mqtt
+
+# The API (MQTT_USER in .env) reads every board's messages and sends commands to any board.
+user roots-api
+topic readwrite roots/#
+
+# Boards share one login (roots-board), so access is limited by client ID instead: each board connects
+# with its device ID as its client ID (e.g. roots-a1b2c3), so it can only use its own topics,
+# roots/<deviceId>/... (sensordata, status, actuators, rules, and its cmd topic).
+pattern readwrite roots/%c/#

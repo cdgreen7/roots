@@ -8,7 +8,7 @@ from fastapi import APIRouter, Query, status
 from pydantic import BaseModel, Field
 
 from ..services import alerts, plants
-from .deps import CurrentUser, Pool
+from .deps import Bridge, CurrentUser, Pool
 
 router = APIRouter(tags=["plants"])
 
@@ -23,12 +23,12 @@ class Link(BaseModel):
 
 
 @router.post("/link", status_code=status.HTTP_201_CREATED)
-async def link(pool: Pool, user_id: CurrentUser, body: Link):
+async def link(pool: Pool, bridge: Bridge, user_id: CurrentUser, body: Link):
     """
     link adds a new board (the device id it prints at boot) to the account as a plant.
     Returns {plant_id, linked}.
     """
-    return await plants.link_device(pool, user_id, body.device_id, body.plant_name)
+    return await plants.link_device(pool, bridge, user_id, body.device_id, body.plant_name)
 
 
 @router.delete("/plants/{plant_id}")

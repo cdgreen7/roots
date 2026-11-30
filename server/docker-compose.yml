@@ -26,6 +26,7 @@ services:
     volumes:
       - ./mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
       - ./mosquitto/passwd:/mosquitto/config/passwd:ro
+      - ./mosquitto/acl:/mosquitto/config/acl:ro
       - caddy_data:/caddy:ro    # TLS certificate that Caddy gets from Let's Encrypt
       - roots_mqtt_data:/mosquitto/data
       - roots_mqtt_log:/mosquitto/log

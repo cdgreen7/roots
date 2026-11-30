@@ -2,6 +2,7 @@
 Plants: who may see or change them, linking a board to an account, and the sensor data summary.
 """
 from datetime import datetime
+from typing import TYPE_CHECKING
 from uuid import UUID
 
 import asyncpg
@@ -9,6 +10,9 @@ import asyncpg
 from .. import config
 from ..data import boards, plants, readings, users
 from .errors import Conflict, NotFound
+
+if TYPE_CHECKING:  # only for the type hint; importing control at runtime would be circular
+    from .control import CommandPublisher
 
 
 async def owned_plant(pool: asyncpg.Pool, user_id: UUID, plant_id: UUID) -> asyncpg.Record:
@@ -33,10 +37,13 @@ async def viewable_plant(pool: asyncpg.Pool, user_id: UUID, plant_id: UUID) -> a
     return plant
 
 
-async def link_device(pool: asyncpg.Pool, user_id: UUID, device_id: str, plant_name: str) -> dict:
+async def link_device(pool: asyncpg.Pool, publisher: "CommandPublisher", user_id: UUID, device_id: str,
+                      plant_name: str) -> dict:
     """
     link_device creates a plant for the user linked to the board device_id (the "roots-xxxxxx" id
-    the board prints at boot), so the server starts storing that board's data.
+    the board prints at boot), so the server starts storing that board's data. Then it asks the board to
+    republish its rules and actuator state, which the server ignored while the board wasn't linked
+    (for example after the plant was removed and the board was added to another account).
     Raises NotFound if the board has never connected, and Conflict if it is already linked to a plant.
     """
     device_id = device_id.strip().lower()  # the board prints its ID in lowercase; users may type uppercase
@@ -46,6 +53,12 @@ async def link_device(pool: asyncpg.Pool, user_id: UUID, device_id: str, plant_n
         plant = await plants.create_plant(pool, user_id, plant_name.strip(), device_id)
     except asyncpg.UniqueViolationError as e:
         raise Conflict("That device is already linked to a plant") from e
+
+    # Best effort: if the board is offline, it publishes everything anyway when it next connects.
+    try:
+        await publisher.publish_command(device_id, {"cmd": "actuators"})
+    except ConnectionError:
+        pass
     return {"plant_id": plant["id"], "linked": True}
 
 
