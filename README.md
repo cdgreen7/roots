@@ -1,5 +1,4 @@
 # Roots
-***
 
 Roots is a smart plant monitoring system. It uses an ESP32 with sensors in the pot that measure temperature, humidity, soil moisture, and light. Actuators can be added to the board to water the plant, run a grow light, and switch on a fan by itself. A companion iOS app shows how each plant is doing, lets you control the board, and keeps track of watering schedules.
 
