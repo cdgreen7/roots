@@ -14,6 +14,13 @@ from .plants import viewable_plant
 STALE_AFTER = timedelta(minutes=5)
 
 
+def _fahrenheit(celsius: float) -> float:
+    """
+    _fahrenheit converts °C to °F, rounded to one decimal place, for alert messages (the app shows °F).
+    Readings and rules stay in °C everywhere else in the API.
+    """
+    return round(celsius * 9 / 5 + 32, 1)
+
 def _alert(plant_id: UUID, kind: str, message: str) -> dict:
     """
     _alert builds one alert in the {plant_id, type, message} shape the app expects.
@@ -69,7 +76,8 @@ async def plant_alerts(pool: asyncpg.Pool, user_id: UUID, plant_id: UUID) -> lis
                                  f"Soil moisture is {latest['soil_moisture']}%, below {rules['soil_min']}%."))
         if above(latest["temp"], rules["temp_max"]):
             alerts.append(_alert(plant_id, "high_temperature",
-                                 f"Temperature is {latest['temp']} °C, above {rules['temp_max']} °C."))
+                                 f"Temperature is {_fahrenheit(latest['temp'])} °F, "
+                                 f"above {_fahrenheit(rules['temp_max'])} °F."))
         if above(latest["humidity"], rules["humidity_max"]):
             alerts.append(_alert(plant_id, "high_humidity",
                                  f"Humidity is {latest['humidity']}%, above {rules['humidity_max']}%."))
