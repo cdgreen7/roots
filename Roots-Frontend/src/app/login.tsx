@@ -2,8 +2,8 @@ import { useState } from 'react';
 import { StyleSheet, Text, View, ImageBackground, Alert, TextInput, TouchableOpacity, ActivityIndicator, } from 'react-native';
 import { useRouter, } from 'expo-router';
 import { globalStyles } from '@/styles/global';
-import { apiRequest, setAuthToken, ApiError } from  '../api/client'
-import { User, setCurrentUser } from '../api/session'
+import { apiRequest, ApiError } from  '../api/client'
+import { User, saveSession } from '../api/session';
 
 const plantimage = require('../../assets/images/login_leaves.png');
 
@@ -66,9 +66,8 @@ export default function WelcomeScreen() {
         body,
       });
 
-      // Save the token in memory so all future apiRequest calls include the Bearer header
-      setAuthToken(data.token);
-      setCurrentUser(data.user); // for profile tab
+      // Signs in and saves the session on the phone, so the user stays signed in after restarting the app
+      await saveSession(data.token, data.user);
       setLoading(false);
       // navigate to the main app (tabs) after successful login or registration
       router.replace('/(tabs)');

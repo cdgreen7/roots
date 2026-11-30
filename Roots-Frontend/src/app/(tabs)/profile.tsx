@@ -19,8 +19,8 @@ export default function ProfileScreen() {
   const refreshPlants = useCallback(() => { loadPlants(true); }, [loadPlants]);
   useRefreshWhileFocused(refreshPlants, 30_000);
 
-  const handleSignOut = () => {
-    signOut();
+  const handleSignOut = async () => {
+    await signOut(); // also forgets the saved session on the phone
     setPlants([]); // don't show this account's plants to the next person who signs in
     router.replace('/login');
   };
