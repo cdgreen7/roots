@@ -19,6 +19,13 @@ export function setAuthToken(token: string | null) {
   authToken = token;
 }
 
+// Called when the server rejects the login token (it expired), so the app can sign out. Set in _layout.tsx.
+let onUnauthorized: (() => void) | null = null;
+
+export function setUnauthorizedHandler(handler: (() => void) | null) {
+  onUnauthorized = handler;
+}
+
 export function getAuthToken() {
   return authToken;
 }
@@ -87,6 +94,12 @@ export async function apiRequest<T = unknown>(path: string, options: RequestOpti
     // Not JSON (for example an error page from the web server); handled below.
   }
 
+  // A 401 while signed in means the token expired. Only the first one triggers sign-out, because
+  // signing out clears authToken before the other in-flight requests come back.
+  if (response.status === 401 && authToken) {
+    onUnauthorized?.();
+  }
+  
   if (!response.ok) {
     throw new ApiError(errorMessage(data, response.status), response.status);
   }
