@@ -103,7 +103,7 @@ export default function DataDashboard() {
             .then(data => setDay({ plantId: selectedPlant, data }))
             .catch(() => {}); // keep showing the last readings if one refresh fails
     }, [selectedPlant]);
-    useRefreshWhileFocused(refreshReadings, 10_000);
+    useRefreshWhileFocused(refreshReadings, 4_000);
     const dayData = day?.plantId === selectedPlant ? day.data : null;
 
     // newest reading, uses unit functions from utils/units.ts to convert and format readings for display
