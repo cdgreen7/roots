@@ -52,6 +52,15 @@ A board can be **sensors only** or **sensors + actuators**. This is handled at b
 
 ## Getting started
 
+### install dependencies
+1. **Node.js**
+   ```bash
+   brew install node               # or install from nodejs.org
+   ```
+2. **Expo Go** from the App Store, or **Xcode** from the Mac App Store for the iOS Simulator
+3. **PlatformIO**
+   brew install platformio         # or the "PlatformIO IDE" VS Code extension
+   
 ### Run the app
 The app uses the hosted backend at `https://roots-plants.duckdns.org` by default.
 
