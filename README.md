@@ -41,6 +41,8 @@ Roots is a smart plant monitoring system. It uses an ESP32 with sensors in the p
 
 A board can be **sensors only** or **sensors + actuators**. This is handled at board setup. The wiring configuration for a board can be found in the [firmware README](firmware/README.md#wiring).
 
+All hardware can be found [here](https://www.amazon.com/hz/wishlist/ls/BVZ7CYX9DUMJ?ref_=wl_share)
+
 ## Repo layout
 
 - **`app/`** – the iOS app (Expo / React Native). See the [app README](app/README.md).
