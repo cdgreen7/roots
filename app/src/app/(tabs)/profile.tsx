@@ -17,7 +17,7 @@ export default function ProfileScreen() {
   const { plants, setPlants, loadPlants } = usePlants();
   // Refresh the plant list (and each board's online status) when Profile opens and every 30 s while it's open.
   const refreshPlants = useCallback(() => { loadPlants(true); }, [loadPlants]);
-  useRefreshWhileFocused(refreshPlants, 30_000);
+  useRefreshWhileFocused(refreshPlants, 5_000);
 
   const handleSignOut = async () => {
     await signOut(); // also forgets the saved session on the phone
