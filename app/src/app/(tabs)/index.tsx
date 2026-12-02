@@ -21,7 +21,7 @@ export default function HomeScreen() {
 
   // after load, quietly refresh them when Home comes back into view and every 30 s.
   const refreshPlants = useCallback(() => { loadPlants(true); }, [loadPlants]);
-  useRefreshWhileFocused(refreshPlants, 30_000);
+  useRefreshWhileFocused(refreshPlants, 5_000);
 
   // What's wrong with each unhealthy plant (GET /alerts), keyed by plant id.
   const [alertsByPlant, setAlertsByPlant] = useState<Record<string, PlantAlert[]>>({});
