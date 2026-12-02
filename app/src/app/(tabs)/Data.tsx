@@ -63,7 +63,7 @@ export default function DataDashboard() {
         loadPlants();
     }, [loadPlants]);
     const refreshPlants = useCallback(() => { loadPlants(true); }, [loadPlants]);
-    useRefreshWhileFocused(refreshPlants, 30_000);
+    useRefreshWhileFocused(refreshPlants, 5_000);
 
     // Historical readings, tagged with the plant they belong to so another plant's cards never show.
     const [past, setPast] = useState<{ plantId: string; days: PastData[]; error: string | null } | null>(null);
