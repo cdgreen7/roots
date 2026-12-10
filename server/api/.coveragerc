@@ -1,0 +1,9 @@
+# Coverage settings for pytest --cov.
+[run]
+# Friends and posts (social features) were never finished in the app, so they aren't tested or counted.
+omit =
+    app/services/friends.py
+    app/services/posts.py
+    app/routes/friends.py
+    app/routes/posts.py
+    app/data/posts.py
